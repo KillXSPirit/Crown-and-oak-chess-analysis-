@@ -208,6 +208,41 @@ CRITICAL RULES:
     }
   });
 
+  const resolvePublicOrigin = (req: express.Request): string => {
+    const envUrl = process.env.APP_URL?.trim().replace(/\/+$/, '');
+    if (envUrl && /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(envUrl)) {
+      return envUrl;
+    }
+    const rawHost = String(req.headers['x-forwarded-host'] ?? req.get('host') ?? '').split(',')[0].trim();
+    const safeHost = /^[a-zA-Z0-9.-]+(:\d+)?$/.test(rawHost) ? rawHost : `localhost:${PORT}`;
+    const rawProto = String(req.headers['x-forwarded-proto'] ?? req.protocol ?? 'https').split(',')[0].trim();
+    const safeProto = rawProto === 'http' || rawProto === 'https' ? rawProto : 'https';
+    return `${safeProto}://${safeHost}`;
+  };
+
+  app.get('/robots.txt', (req, res) => {
+    const origin = resolvePublicOrigin(req);
+    res
+      .type('text/plain')
+      .send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`);
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const origin = resolvePublicOrigin(req);
+    const today = new Date().toISOString().slice(0, 10);
+    res.type('application/xml').send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n` +
+        `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+        `  <url>\n` +
+        `    <loc>${origin}/</loc>\n` +
+        `    <lastmod>${today}</lastmod>\n` +
+        `    <changefreq>weekly</changefreq>\n` +
+        `    <priority>1.0</priority>\n` +
+        `  </url>\n` +
+        `</urlset>\n`
+    );
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

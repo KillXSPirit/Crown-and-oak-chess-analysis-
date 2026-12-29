@@ -1,6 +1,6 @@
 {
   "name": "Crown & Oak — Chess Analysis Studio",
-  "description": "A 2D chess analysis application featuring a walnut and oak board, Staunton pieces, Stockfish WASM multi-line evaluations, opening explorer, and full FEN/PGN tools.",
+  "description": "Analyze chess games free with Stockfish NNUE in your browser. Get best-move arrows, game reviews, opening explorer, puzzles, and FEN/PGN tools.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
