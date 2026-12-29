@@ -227,6 +227,10 @@ CRITICAL RULES:
       .send(`User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`);
   });
 
+  app.get('/google4cd1a8aa04981cad.html', (_req, res) => {
+    res.type('text/html').send('google-site-verification: google4cd1a8aa04981cad.html');
+  });
+
   app.get('/sitemap.xml', (req, res) => {
     const origin = resolvePublicOrigin(req);
     const today = new Date().toISOString().slice(0, 10);
