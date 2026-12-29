@@ -47,6 +47,8 @@ export interface EngineLine {
   /** Populated when Engine Persona is switched to Human Engine */
   humanNote?: string;
   humanLikelihood?: number;
+  /** Populated when Stockfish Analyze Engine uses a non-universal strategic mode */
+  styleNote?: string;
 }
 
 export type EngineSearchStatus = 'idle' | 'searching' | 'completed' | 'interrupted' | 'timed_out' | 'error';
@@ -278,6 +280,10 @@ export interface AppSettings {
   timeControl: TimeControlId;
   botElo: number; // 800..3200
   botStyle: BotPlayingStyle;
+  /** Analyze engine strategic mode (applied to user's live Stockfish analysis & arrows) */
+  engineStyle?: BotPlayingStyle;
+  /** 0 = Full Stockfish strength (3200+), or 800..3100 calibrated Elo for analysis */
+  engineEloLimit?: number;
   playerColor: 'white' | 'black';
   boardTheme: BoardThemeId;
   pieceStyle: PieceStyleId;

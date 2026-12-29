@@ -651,54 +651,82 @@ function isOppositeSideCastled(m: BoardMetrics): boolean {
   return (wf <= 2 && bf >= 5) || (wf >= 5 && bf <= 2);
 }
 
-/**
- * Selects a real, legal move from Stockfish MultiPV candidates using the chosen
- * playing personality (all 10 distinct styles), real tactical & positional evaluation,
- * situational adaptation when the position demands precision, and calibrated Elo accuracy.
- */
-export function selectBotMoveByStyle(params: {
+interface ScoredCandidate {
+  line: EngineLine;
+  composite: number;
+  reason: string;
+  dropCp: number;
+}
+
+function getAnalysisModeTolerance(style: BotPlayingStyle, elo: number): number {
+  const effectiveElo = elo <= 0 ? 3200 : elo;
+  const eloCfg = eloToStockfishConfig(effectiveElo);
+  const styleWindow =
+    style === 'universal'
+      ? 14
+      : style === 'solid'
+        ? 30
+        : style === 'endgame_specialist'
+          ? 34
+          : style === 'defensive' || style === 'positional' || style === 'strategic'
+            ? 46
+            : style === 'creative'
+              ? 70
+              : 55;
+  return effectiveElo >= 3000 ? styleWindow : Math.max(styleWindow, eloCfg.cpTolerance);
+}
+
+function evaluateStyledCandidates(params: {
   fen: string;
   candidates: EngineLine[];
   style: BotPlayingStyle;
   elo: number;
   recentFens?: string[];
   ply?: number;
-}): { line: EngineLine; reasoning: string } | null {
-  const { fen, candidates, style, elo, recentFens = [], ply = 0 } = params;
-  if (candidates.length === 0) return null;
-
+  analysisMode?: boolean;
+}): {
+  sorted: EngineLine[];
+  scored: ScoredCandidate[];
+  forcedLine?: EngineLine;
+  forcedReason?: string;
+} {
+  const { fen, candidates, style, elo, recentFens = [], ply = 0, analysisMode = false } = params;
   const sorted = [...candidates].sort((a, b) => a.multipv - b.multipv);
   const top = sorted[0];
+  if (!top) {
+    return { sorted: [], scored: [] };
+  }
 
   let chess: Chess;
   try {
     chess = new Chess(fen);
   } catch {
-    return { line: top, reasoning: 'Top Stockfish line' };
+    return { sorted, scored: [], forcedLine: top, forcedReason: 'Top Stockfish line' };
   }
 
   const sideToMove: PieceColor = chess.turn();
   const opp: PieceColor = sideToMove === 'w' ? 'b' : 'w';
-  const eloCfg = eloToStockfishConfig(elo);
+  const effectiveElo = elo <= 0 ? 3200 : elo;
+  const eloCfg = eloToStockfishConfig(effectiveElo);
 
   // Never miss a forced winning mate at any style or rating
   if (top.scoreType === 'mate') {
     const topMateMover = sideToMove === 'w' ? top.scoreWhite : -top.scoreWhite;
     if (topMateMover > 0) {
-      return { line: top, reasoning: `Forced mate in ${topMateMover}` };
+      return { sorted, scored: [], forcedLine: top, forcedReason: `Forced mate in ${topMateMover}` };
     }
   }
   for (const cand of sorted) {
     if (cand.scoreType === 'mate') {
       const mMover = sideToMove === 'w' ? cand.scoreWhite : -cand.scoreWhite;
       if (mMover > 0) {
-        return { line: cand, reasoning: `Forced mate in ${mMover}` };
+        return { sorted, scored: [], forcedLine: cand, forcedReason: `Forced mate in ${mMover}` };
       }
     }
   }
 
   if (sorted.length === 1) {
-    return { line: top, reasoning: 'Top Stockfish line' };
+    return { sorted, scored: [], forcedLine: top, forcedReason: 'Top Stockfish line' };
   }
 
   const before = extractBoardMetrics(chess);
@@ -715,11 +743,13 @@ export function selectBotMoveByStyle(params: {
     : topScoreMover;
 
   // Adaptive Precision Guardrail: when position has a critical / only move (drop >= 95cp),
-  // high/club bots adapt regardless of style instead of stubbornly dropping the game.
-  if (elo >= 1450 && topScoreMover - secondScoreMover >= 95) {
+  // high/club engines adapt regardless of style instead of recommending a serious drop.
+  if (effectiveElo >= 1450 && topScoreMover - secondScoreMover >= 95) {
     return {
-      line: top,
-      reasoning:
+      sorted,
+      scored: [],
+      forcedLine: top,
+      forcedReason:
         topScoreMover < -100
           ? 'Critical defensive precision demanded'
           : 'Position demands only strong move',
@@ -742,14 +772,15 @@ export function selectBotMoveByStyle(params: {
         : style === 'solid' || style === 'universal'
           ? 0
           : 10;
-  const toleranceCp =
-    style === 'universal' && elo >= 2800
+  const toleranceCp = analysisMode
+    ? getAnalysisModeTolerance(style, effectiveElo)
+    : style === 'universal' && effectiveElo >= 2800
       ? Math.min(14, eloCfg.cpTolerance)
-      : style === 'solid' && elo >= 2200
+      : style === 'solid' && effectiveElo >= 2200
         ? Math.min(28, eloCfg.cpTolerance)
         : Math.min(230, eloCfg.cpTolerance + styleExtra);
 
-  const scoredCandidates: Array<{ line: EngineLine; composite: number; reason: string; dropCp: number }> = [];
+  const scoredCandidates: ScoredCandidate[] = [];
 
   for (const line of sorted) {
     if (line.scoreType === 'mate') {
@@ -1124,20 +1155,134 @@ export function selectBotMoveByStyle(params: {
     const scorePenaltyWeight =
       style === 'universal' || style === 'solid'
         ? 1.25
-        : elo >= 2600
+        : effectiveElo >= 2600 && !analysisMode
           ? 1.0
-          : elo >= 1800
+          : effectiveElo >= 1800
             ? 0.85
             : 0.65;
     const composite = scoreMover - dropCp * (scorePenaltyWeight - 1) + bonus;
     scoredCandidates.push({ line, composite, reason, dropCp });
   }
 
-  if (scoredCandidates.length === 0) {
-    return { line: top, reasoning: 'Top Stockfish line' };
+  return { sorted, scored: scoredCandidates };
+}
+
+/**
+ * Ranks live Stockfish MultiPV lines according to the user's chosen Analyze Engine mode
+ * (Universal, Aggressive, Defensive, Positional, Tactical, Creative, Strategic,
+ * Counterattacking, Endgame Specialist, Solid) deterministically while keeping
+ * genuine Stockfish evaluations intact and obeying critical only-move precision.
+ */
+export function rankAnalysisLinesByStyle(params: {
+  fen: string;
+  candidates: EngineLine[];
+  style: BotPlayingStyle;
+  elo?: number;
+  ply?: number;
+}): { lines: EngineLine[]; topReasoning: string } {
+  const { fen, candidates, style, elo = 0, ply = 0 } = params;
+  if (candidates.length === 0) {
+    return { lines: [], topReasoning: 'Ready' };
   }
 
-  scoredCandidates.sort((a, b) => b.composite - a.composite);
+  const effectiveElo = elo <= 0 ? 3200 : elo;
+  const sortedRaw = [...candidates].sort((a, b) => a.multipv - b.multipv);
+
+  if (style === 'universal' && effectiveElo >= 2800) {
+    return {
+      lines: sortedRaw.map((l, idx) => ({
+        ...l,
+        multipv: idx + 1,
+        styleNote: idx === 0 ? 'Balanced Stockfish' : undefined,
+      })),
+      topReasoning: 'Balanced Stockfish evaluation',
+    };
+  }
+
+  const { sorted, scored, forcedLine, forcedReason } = evaluateStyledCandidates({
+    fen,
+    candidates: sortedRaw,
+    style,
+    elo: effectiveElo,
+    ply,
+    analysisMode: true,
+  });
+
+  if (forcedLine) {
+    const rest = sorted.filter((l) => l.bestMoveUci !== forcedLine.bestMoveUci);
+    const reordered = [forcedLine, ...rest].map((l, idx) => ({
+      ...l,
+      multipv: idx + 1,
+      styleNote: idx === 0 ? forcedReason ?? 'Critical precision' : undefined,
+    }));
+    return { lines: reordered, topReasoning: forcedReason ?? 'Top Stockfish line' };
+  }
+
+  if (scored.length === 0) {
+    return {
+      lines: sorted.map((l, idx) => ({ ...l, multipv: idx + 1 })),
+      topReasoning: 'Top Stockfish line',
+    };
+  }
+
+  const rankedScored = [...scored].sort((a, b) => b.composite - a.composite);
+  const usedUcis = new Set(rankedScored.map((s) => s.line.bestMoveUci));
+  const tail = sorted.filter((l) => !usedUcis.has(l.bestMoveUci));
+
+  const lines: EngineLine[] = [
+    ...rankedScored.map((s, idx) => ({
+      ...s.line,
+      multipv: idx + 1,
+      styleNote: s.reason !== 'Top Stockfish line' ? s.reason : idx === 0 ? getBotStyleMeta(style).label : undefined,
+    })),
+    ...tail.map((l, idx) => ({
+      ...l,
+      multipv: rankedScored.length + idx + 1,
+    })),
+  ];
+
+  return {
+    lines,
+    topReasoning: rankedScored[0]?.reason ?? 'Top Stockfish line',
+  };
+}
+
+/**
+ * Selects a real, legal move from Stockfish MultiPV candidates using the chosen
+ * playing personality (all 10 distinct styles), real tactical & positional evaluation,
+ * situational adaptation when the position demands precision, and calibrated Elo accuracy.
+ */
+export function selectBotMoveByStyle(params: {
+  fen: string;
+  candidates: EngineLine[];
+  style: BotPlayingStyle;
+  elo: number;
+  recentFens?: string[];
+  ply?: number;
+}): { line: EngineLine; reasoning: string } | null {
+  const { fen, candidates, style, elo, recentFens = [], ply = 0 } = params;
+  if (candidates.length === 0) return null;
+
+  const { sorted, scored, forcedLine, forcedReason } = evaluateStyledCandidates({
+    fen,
+    candidates,
+    style,
+    elo,
+    recentFens,
+    ply,
+    analysisMode: false,
+  });
+
+  if (forcedLine) {
+    return { line: forcedLine, reasoning: forcedReason ?? 'Top Stockfish line' };
+  }
+
+  if (scored.length === 0) {
+    return { line: sorted[0], reasoning: 'Top Stockfish line' };
+  }
+
+  const scoredCandidates = [...scored].sort((a, b) => b.composite - a.composite);
+  const eloCfg = eloToStockfishConfig(elo);
 
   // Realistic low/club Elo imperfection: controlled weighted pick strictly among scored candidates
   // inside toleranceCp (NEVER random weak/illegal blunders!)

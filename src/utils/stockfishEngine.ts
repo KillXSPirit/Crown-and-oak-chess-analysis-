@@ -561,6 +561,7 @@ export class StockfishWorkerClient {
         if (
           status === 'completed' &&
           !jobRef.limitStrength &&
+          (jobRef.skillLevel ?? 20) >= 20 &&
           sorted.length > 0 &&
           this.maxDepthSeen >= 6
         ) {
@@ -656,6 +657,7 @@ export class StockfishWorkerClient {
       job.allowCacheSeed &&
       !job.infinite &&
       !job.limitStrength &&
+      (job.skillLevel ?? 20) >= 20 &&
       !job.movetimeMs
     ) {
       const cached = getCachedEval(job.fen, job.depth, Math.min(job.multiPv, 3));
