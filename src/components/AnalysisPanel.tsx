@@ -13,11 +13,12 @@ import type {
   SideAnalysis,
 } from '../types/chess';
 import { formatEvalScore } from '../utils/chessHelpers';
-import { BOT_STYLES } from '../utils/botSelector';
+import { BOT_STYLES, getBotStyleMeta } from '../utils/botSelector';
 import { HUMAN_LEVELS, rankHumanEngineLines, type HumanLevelId, type HumanMoveChoice } from '../utils/humanMoveSelector';
 import { scoreToWinPercent } from '../utils/gameReview';
 import { generateTacticalInsight } from '../utils/tacticalInsight';
 import { AICoachPanel } from './AICoachPanel';
+import { BotStyleIcon } from './BotStyleIcon';
 
 interface AnalysisPanelProps {
   engineName: string;
@@ -47,6 +48,7 @@ interface AnalysisPanelProps {
   isPowerSaverActive?: boolean;
   performanceMode?: PerformanceMode;
   lastMoveSummary?: string;
+  onOpenNewGame?: () => void;
 }
 
 export const ELO_PRESETS = [
@@ -301,6 +303,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
   isPowerSaverActive = false,
   performanceMode = 'balanced',
   lastMoveSummary,
+  onOpenNewGame,
 }) => {
   const [showCoach, setShowCoach] = useState(false);
   const [showAdvancedCharts, setShowAdvancedCharts] = useState(false);
@@ -323,7 +326,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
   );
 
   const positional = tacticalInsight?.positional;
-  const activeStyleMeta = BOT_STYLES.find((s) => s.id === settings.botStyle) ?? BOT_STYLES[0];
+  const activeStyleMeta = getBotStyleMeta(settings.botStyle);
 
   // Maia-style dual Human vs Engine comparison (uses real Stockfish MultiPV lines only)
   const dualComparison = useMemo(() => {
@@ -457,35 +460,61 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
           <span>3200 Max</span>
         </div>
 
-        {/* Playing Style */}
-        <div className="space-y-1">
-          <div className="flex items-center justify-between text-[11px] text-[#B8AFA0]">
-            <span>Bot Style</span>
-            <span className="text-[#D4A84F] font-medium">
-              {humanBotEnabled ? `Human (${HUMAN_LEVELS.find((l) => l.id === humanLevel)?.label})` : activeStyleMeta.label}
-            </span>
-          </div>
-          <div className="grid grid-cols-3 gap-1">
-            {BOT_STYLES.map((st) => (
+        {/* AI Personality Selector (10 Playing Styles) */}
+        <div className="space-y-2 pt-0.5">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#B8AFA0]">
+            <div className="inline-flex items-center gap-1.5 min-w-0">
+              {!humanBotEnabled && (
+                <span className="text-[#D4A84F] shrink-0">
+                  <BotStyleIcon iconKey={activeStyleMeta.iconKey} className="w-3.5 h-3.5" />
+                </span>
+              )}
+              <span className="font-semibold text-[#EAE3D5] truncate">
+                {humanBotEnabled
+                  ? `Human (${HUMAN_LEVELS.find((l) => l.id === humanLevel)?.label})`
+                  : `${activeStyleMeta.label} · ${activeStyleMeta.styleTag}`}
+              </span>
+            </div>
+            {onOpenNewGame && (
               <button
-                key={st.id}
                 type="button"
-                onClick={() => {
-                  onToggleHumanBot(false);
-                  onUpdateSettings({ botStyle: st.id as BotPlayingStyle });
-                }}
-                title={st.description}
-                className={`py-1.5 px-1.5 rounded text-[10px] font-medium transition-colors cursor-pointer whitespace-nowrap text-center ${
-                  !humanBotEnabled && settings.botStyle === st.id
-                    ? 'bg-[#D4A84F] text-[#15120D] font-semibold shadow-sm'
-                    : 'bg-[#141310] text-[#9E9689] hover:text-[#F2EDE4] border border-white/6'
-                }`}
+                onClick={onOpenNewGame}
+                className="text-[11px] font-semibold text-[#D4A84F] hover:text-[#E8C472] cursor-pointer whitespace-nowrap shrink-0"
               >
-                {st.label}
+                New Match…
               </button>
-            ))}
+            )}
           </div>
-          <label className="flex items-center justify-between gap-2 pt-1 text-[11px] text-[#C8BFAF] cursor-pointer">
+
+          <div className="grid grid-cols-2 gap-1">
+            {BOT_STYLES.map((st) => {
+              const active = !humanBotEnabled && settings.botStyle === st.id;
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  onClick={() => {
+                    onToggleHumanBot(false);
+                    onUpdateSettings({ botStyle: st.id as BotPlayingStyle });
+                  }}
+                  title={`${st.label} (${st.styleTag}): ${st.description}`}
+                  className={`min-h-[38px] px-2 py-1.5 rounded-lg flex items-center gap-1.5 text-left transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#D4A84F] text-[#15120D] font-semibold'
+                      : 'bg-[#141310] text-[#B8AFA0] hover:text-[#F2EDE4] border border-white/6'
+                  }`}
+                >
+                  <BotStyleIcon
+                    iconKey={st.iconKey}
+                    className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#15120D]' : 'text-[#D4A84F]'}`}
+                  />
+                  <span className="text-[11px] leading-tight truncate">{st.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <label className="flex items-center justify-between gap-2 pt-0.5 text-[11px] text-[#C8BFAF] cursor-pointer">
             <span className="inline-flex items-center gap-1.5">
               <User className="w-3 h-3 text-[#F2C94C]" />
               <span>Human-like bot moves</span>
@@ -497,7 +526,7 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
               className="accent-[#F2C94C]"
             />
           </label>
-          <p className="text-[10px] text-[#8E8577] leading-snug">
+          <p className="text-[11px] text-[#9E9689] leading-snug">
             {humanBotEnabled
               ? 'Prioritizes opening theory, natural development, castling, and practical human moves over robotic shuffling.'
               : activeStyleMeta.description}

@@ -27,6 +27,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { AnalysisPanel } from './components/AnalysisPanel';
+import { BotStyleIcon } from './components/BotStyleIcon';
 import { ChessBoard } from './components/ChessBoard';
 import { ChessClock } from './components/ChessClock';
 import { ChessPiece } from './components/ChessPiece';
@@ -36,6 +37,7 @@ import { EvalGraph } from './components/EvalGraph';
 import { GameReviewPanel } from './components/GameReviewPanel';
 import { LibraryStatsPanel } from './components/LibraryStatsPanel';
 import { MoveHistoryPanel } from './components/MoveHistoryPanel';
+import { NewGameModal } from './components/NewGameModal';
 import { OpeningAssistant } from './components/OpeningAssistant';
 import { OpeningExplorer } from './components/OpeningExplorer';
 import { OpeningTrainer } from './components/OpeningTrainer';
@@ -46,10 +48,12 @@ import { detectCurrentOpening } from './data/openings';
 import type {
   AppSettings,
   BoardPiece,
+  BotPlayingStyle,
   BotThinkingStats,
   ClockState,
   EngineLine,
   FavoritePosition,
+  GameVariant,
   MoveClassification,
   MoveRecord,
   PerformanceMode,
@@ -63,6 +67,7 @@ import type {
   SavedGame,
   SideAnalysis,
   SidebarTab,
+  TimeControlId,
 } from './types/chess';
 import {
   loadFavoritePositions,
@@ -76,7 +81,12 @@ import {
 } from './utils/storage';
 import { applyCompletedGameToProfile, mapTimeControlToRatingCategory } from './utils/ratings';
 import { getTimeControlPreset } from './utils/timeControls';
-import { BOT_STYLES, computeBotThinkDelayMs, selectBotMoveByStyle } from './utils/botSelector';
+import {
+  computeBotThinkDelayMs,
+  getBotStyleMeta,
+  getPersonalitySearchProfile,
+  selectBotMoveByStyle,
+} from './utils/botSelector';
 import { HUMAN_LEVELS, rankHumanEngineLines, selectHumanMove, type HumanLevelId } from './utils/humanMoveSelector';
 import {
   START_FEN,
@@ -85,6 +95,7 @@ import {
   buildPgnFromMoves,
   computeMaterialSummary,
   formatEvalScore,
+  generateChess960Fen,
 } from './utils/chessHelpers';
 import {
   CLASSIFICATION_META,
@@ -227,6 +238,7 @@ export default function App() {
   );
   const [puzzleProgress, setPuzzleProgress] = useState<PuzzleProgress>(() => loadPuzzleProgress());
   const [puzzleSession, setPuzzleSession] = useState<ActivePuzzleSession | null>(null);
+  const [newGameModalOpen, setNewGameModalOpen] = useState(false);
   const puzzleReplyTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -989,8 +1001,17 @@ export default function App() {
     setIsBotThinking(true);
     const cfg = eloToStockfishConfig(settings.botElo);
 
-    // Adaptive depth: boost calculation on checks and simplified endgames
+    // Adaptive depth + personality-calibrated Stockfish search profile
     const isSimplifiedEndgame = moves.length > 0 && currentPly >= 36;
+    const personalitySearch = getPersonalitySearchProfile({
+      style: settings.botStyle,
+      elo: settings.botElo,
+      ply: currentPly,
+      isEndgame: isSimplifiedEndgame,
+      inCheck: gameStatus.inCheck,
+      baseMultiPv: cfg.multiPv,
+      baseBookMaxPly: cfg.bookMaxPly,
+    });
     let tacticalBoost = 0;
     if (settings.adaptiveDepth) {
       if (gameStatus.inCheck) tacticalBoost += 2;
@@ -998,14 +1019,15 @@ export default function App() {
     }
     const baseBotDepth =
       settings.botElo >= 3100 ? Math.max(cfg.suggestedDepth, Math.min(30, settings.engineDepth)) : cfg.suggestedDepth;
-    const botDepth = Math.max(1, Math.min(30, baseBotDepth + tacticalBoost));
+    const botDepth = Math.max(1, Math.min(30, baseBotDepth + tacticalBoost + personalitySearch.depthBonus));
     const userBotTimeMs = settings.botMoveTimeMs ?? 0;
+    const calibratedMoveTimeMs = Math.round(cfg.moveTimeMs * personalitySearch.timeMultiplier);
     const effectiveBotMoveTimeMs =
       userBotTimeMs > 0
         ? userBotTimeMs
         : isPowerSaverActive
-          ? Math.min(cfg.moveTimeMs, 1800)
-          : cfg.moveTimeMs;
+          ? Math.min(calibratedMoveTimeMs, 1800)
+          : calibratedMoveTimeMs;
 
     setBotThinkingStats({
       depth: 0,
@@ -1023,11 +1045,11 @@ export default function App() {
       isBook: false,
     });
 
-    // Respect calibrated ELO opening book knowledge cutoff
+    // Respect calibrated ELO & personality opening book knowledge cutoff
     if (
       settings.botElo >= 1150 &&
       currentOpening &&
-      currentPly < cfg.bookMaxPly &&
+      currentPly < personalitySearch.bookMaxPly &&
       currentOpening.moves.length > currentPly
     ) {
       const nextSan = currentOpening.moves[currentPly];
@@ -1079,11 +1101,7 @@ export default function App() {
       .map((m) => m.fenAfter);
 
     let candidateLines: EngineLine[] = [];
-    const botMultiPv = humanBotEnabled
-      ? 4
-      : settings.botStyle === 'universal' && settings.botElo >= 2900
-        ? 2
-        : cfg.multiPv;
+    const botMultiPv = humanBotEnabled ? 4 : personalitySearch.multiPv;
 
     botWorker.analyze({
       fen: currentFen,
@@ -1757,12 +1775,63 @@ export default function App() {
     setEditorError(null);
     setReviewReport(null);
     setRealEvalsByPly(new Map());
+    setBotLastReasoning(null);
     lastAutoSavedPgnRef.current = null;
     gameStartedAtRef.current = Date.now();
-    commitSnapshot(START_FEN, [], 0);
+    const startFen = settings.gameVariant === 'chess960' ? generateChess960Fen() : START_FEN;
+    commitSnapshot(startFen, [], 0);
     resetClockToCurrentPreset('w');
     if (settings.soundEnabled) playChessSound('game_start');
-  }, [commitSnapshot, resetClockToCurrentPreset, settings.soundEnabled]);
+  }, [commitSnapshot, resetClockToCurrentPreset, settings.soundEnabled, settings.gameVariant]);
+
+  const handleStartConfiguredMatch = useCallback(
+    (config: {
+      botStyle: BotPlayingStyle;
+      botElo: number;
+      playerColor: 'white' | 'black';
+      timeControl: TimeControlId;
+      gameVariant: GameVariant;
+      humanBotEnabled: boolean;
+      mode: 'play_bot' | 'analysis';
+    }) => {
+      updateSettings({
+        botStyle: config.botStyle,
+        botElo: config.botElo,
+        playerColor: config.playerColor,
+        orientation: config.playerColor,
+        timeControl: config.timeControl,
+        gameVariant: config.gameVariant,
+        humanBotEnabled: config.humanBotEnabled,
+        gameMode: config.mode,
+      });
+      setPuzzleSession(null);
+      setIsEditorMode(false);
+      setEditorError(null);
+      setReviewReport(null);
+      setRealEvalsByPly(new Map());
+      setBotLastReasoning(null);
+      lastAutoSavedPgnRef.current = null;
+      gameStartedAtRef.current = Date.now();
+      const startFen = config.gameVariant === 'chess960' ? generateChess960Fen() : START_FEN;
+      commitSnapshot(startFen, [], 0);
+      const preset = getTimeControlPreset(config.timeControl);
+      lastClockTickRef.current = null;
+      setClockState({
+        whiteMs: preset.baseMs,
+        blackMs: preset.baseMs,
+        incrementMs: preset.incrementMs,
+        running: false,
+        activeColor: 'w',
+        flaggedColor: null,
+      });
+      setNewGameModalOpen(false);
+      if (config.mode === 'play_bot') {
+        setActiveTab('play');
+      }
+      if (settings.soundEnabled) playChessSound('game_start');
+    },
+    [commitSnapshot, settings.soundEnabled, updateSettings]
+  );
 
   const handleFlipBoard = useCallback(() => {
     updateSettings({
@@ -2607,10 +2676,11 @@ export default function App() {
   const topColor: PieceColor = settings.orientation === 'white' ? 'b' : 'w';
   const bottomColor: PieceColor = settings.orientation === 'white' ? 'w' : 'b';
 
-  const botStyleLabel = useMemo(
-    () => BOT_STYLES.find((s) => s.id === settings.botStyle)?.label ?? 'Universal',
+  const activeBotMeta = useMemo(
+    () => getBotStyleMeta(settings.botStyle),
     [settings.botStyle]
   );
+  const botStyleLabel = activeBotMeta.label;
 
   const renderPlayerStrip = (color: PieceColor) => {
     const isWhite = color === 'w';
@@ -2630,7 +2700,11 @@ export default function App() {
         <div className="flex items-center gap-2.5 min-w-0">
           {isBot ? (
             <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-[#2C261B] to-[#1A1610] border border-[#D4A84F]/45 flex items-center justify-center shrink-0 text-[#D4A84F]">
-              {humanBotEnabled ? <User className="w-3.5 h-3.5" /> : <Bot className="w-3.5 h-3.5" />}
+              {humanBotEnabled ? (
+                <User className="w-3.5 h-3.5" />
+              ) : (
+                <BotStyleIcon iconKey={activeBotMeta.iconKey} className="w-3.5 h-3.5" />
+              )}
             </span>
           ) : (
             <span
@@ -2644,13 +2718,18 @@ export default function App() {
             {isBot
               ? humanBotEnabled
                 ? `Human · ${HUMAN_LEVELS.find((l) => l.id === humanLevel)?.label ?? 'Club'} (${HUMAN_LEVELS.find((l) => l.id === humanLevel)?.approxElo ?? 1600})`
-                : `Bot ${settings.botElo} · ${botStyleLabel}`
+                : `${botStyleLabel} · ${settings.botElo} Elo`
               : settings.gameMode === 'play_bot'
                 ? `You · ${isWhite ? 'White' : 'Black'}`
                 : isWhite
                   ? 'White'
                   : 'Black'}
           </span>
+          {isBot && !humanBotEnabled && (
+            <span className="hidden sm:inline text-[11px] text-[#9E9689] truncate">
+              {activeBotMeta.styleTag}
+            </span>
+          )}
           {isTurn && (
             <span className="text-[11px] font-semibold text-[#D4A84F] whitespace-nowrap shrink-0">
               {isBot && isBotThinking ? 'Thinking…' : 'To Move'}
@@ -2883,7 +2962,7 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={handleRestart}
+              onClick={() => setNewGameModalOpen(true)}
               className="px-4 py-2 rounded-lg bg-gradient-to-b from-[#E1B862] to-[#C8993E] hover:from-[#EAC473] hover:to-[#D4A84F] text-[#15130E] text-xs font-bold tracking-wide cursor-pointer whitespace-nowrap shrink-0 shadow-[0_2px_12px_rgba(212,168,79,0.28)]"
             >
               New Game
@@ -2989,6 +3068,34 @@ export default function App() {
                     <span>Review</span>
                   </button>
                 </div>
+
+                {/* Active Bot Personality Strip (1-click Personality & Elo switcher before or during Bot match) */}
+                {settings.gameMode === 'play_bot' && !humanBotEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setNewGameModalOpen(true)}
+                    className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg bg-[#191713] hover:bg-[#211E18] border border-[#D4A84F]/30 text-left transition-colors cursor-pointer"
+                    title="Change AI Personality, Elo, color, or start a fresh match"
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="text-[#D4A84F] shrink-0">
+                        <BotStyleIcon iconKey={activeBotMeta.iconKey} className="w-4 h-4" />
+                      </span>
+                      <span className="text-xs font-semibold text-[#F4EFE6] truncate">
+                        {activeBotMeta.label}
+                      </span>
+                      <span className="hidden sm:inline text-[11px] text-[#9E9689] truncate">
+                        · {activeBotMeta.styleTag}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono-tabular text-[11px] font-semibold text-[#E6BC64]">
+                        {settings.botElo} Elo
+                      </span>
+                      <span className="text-[11px] font-medium text-[#D4A84F]">Change</span>
+                    </span>
+                  </button>
+                )}
 
                 {/* Inline Human Strength & Color Selector when Play Human is active */}
                 {settings.gameMode === 'play_bot' && humanBotEnabled && (
@@ -3467,7 +3574,7 @@ export default function App() {
 
               {botLastReasoning && settings.gameMode === 'play_bot' && (
                 <div className="pt-1.5 text-[11px] text-[#A89F91]" style={{ paddingLeft: `${evalBarOffsetPx}px` }}>
-                  Bot ({humanBotEnabled ? `Human · ${humanLevel}` : settings.botStyle}):{' '}
+                  {humanBotEnabled ? `Human · ${humanLevel}` : activeBotMeta.label}:{' '}
                   <span className="text-[#D4A84F]">{botLastReasoning}</span>
                 </div>
               )}
@@ -3672,6 +3779,7 @@ export default function App() {
                 lastMoveSummary={
                   reviewReport?.reviewedMoves.find((m) => m.ply === currentPly)?.explanation ?? undefined
                 }
+                onOpenNewGame={() => setNewGameModalOpen(true)}
               />
             )}
 
@@ -3895,6 +4003,16 @@ export default function App() {
           })}
         </div>
       </nav>
+
+      <NewGameModal
+        isOpen={newGameModalOpen}
+        settings={settings}
+        onClose={() => setNewGameModalOpen(false)}
+        onStartMatch={handleStartConfiguredMatch}
+        onApplyStyleOnly={(botStyle, botElo) => {
+          updateSettings({ botStyle, botElo, humanBotEnabled: false });
+        }}
+      />
     </div>
   );
 }

@@ -156,11 +156,15 @@ export interface SacrificeAnalysis {
 
 export type BotPlayingStyle =
   | 'universal'
-  | 'positional'
   | 'aggressive'
-  | 'tactical'
   | 'defensive'
-  | 'creative';
+  | 'positional'
+  | 'tactical'
+  | 'creative'
+  | 'strategic'
+  | 'counterattacking'
+  | 'endgame_specialist'
+  | 'solid';
 
 export interface BotThinkingStats {
   depth: number;
