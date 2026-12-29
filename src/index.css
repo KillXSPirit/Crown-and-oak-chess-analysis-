@@ -1,0 +1,407 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #141310;
+    color: #F2EDE4;
+    overflow-x: hidden;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Warm Studio Walnut/Charcoal Atmosphere */
+.studio-walnut-atmosphere {
+  background-color: #12110E;
+  background-image:
+    radial-gradient(ellipse 68% 58% at 32% 42%, rgba(212, 168, 79, 0.085) 0%, transparent 65%),
+    radial-gradient(circle at 82% 18%, rgba(164, 122, 54, 0.06) 0%, transparent 48%),
+    linear-gradient(170deg, #181612 0%, #12110E 55%, #0D0C0A 100%);
+}
+
+/* Classic Charcoal Atmosphere (matching warm dark matte board studio) */
+.classic-charcoal-atmosphere {
+  background-color: #262421;
+  background-image:
+    radial-gradient(ellipse 65% 58% at 34% 44%, rgba(118, 150, 86, 0.11) 0%, transparent 66%),
+    linear-gradient(175deg, #2D2B27 0%, #24221F 60%, #1D1B18 100%);
+}
+
+/* Classic Tournament Green Theme (flat crisp #EEEED2 / #769656 + bold white & charcoal pieces) */
+.theme-classic_green {
+  --piece-w-top: #FFFFFF;
+  --piece-w-bottom: #F1F1EE;
+  --piece-w-stroke: #302E2B;
+  --piece-w-detail: #302E2B;
+  --piece-b-top: #55534E;
+  --piece-b-bottom: #33312E;
+  --piece-b-stroke: #1B1A18;
+  --piece-b-detail: #EAE8E3;
+  --last-move-light: rgba(246, 246, 105, 0.56);
+  --last-move-dark: rgba(186, 202, 43, 0.58);
+  --coord-light: #769656;
+  --coord-dark: #EEEED2;
+}
+.theme-classic_green .wood-light {
+  background-color: #EEEED2;
+  background-image: none;
+}
+.theme-classic_green .wood-dark {
+  background-color: #769656;
+  background-image: none;
+}
+.theme-classic_green .wood-frame {
+  background: #262421;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Emerald Marble Atmosphere (matching deep forest-green video theme) */
+.emerald-atmosphere {
+  background-color: #10241A;
+  background-image:
+    radial-gradient(circle at 22% 18%, rgba(44, 96, 68, 0.38) 0%, transparent 52%),
+    radial-gradient(circle at 82% 80%, rgba(20, 56, 38, 0.45) 0%, transparent 55%),
+    linear-gradient(155deg, #163022 0%, #0E2017 56%, #0A1710 100%);
+}
+
+/* Emerald Marble Theme (ivory marble + muted slate-sage marble + sculpted forest pieces) */
+.theme-emerald_marble {
+  --piece-w-top: #FBF7EC;
+  --piece-w-bottom: #CBC3AB;
+  --piece-w-stroke: #1F2821;
+  --piece-w-detail: #243027;
+  --piece-b-top: #376B4E;
+  --piece-b-bottom: #173424;
+  --piece-b-stroke: #0B1911;
+  --piece-b-detail: #A4C7B0;
+  --last-move-tint: rgba(154, 200, 88, 0.56);
+}
+.theme-emerald_marble .wood-light {
+  background-color: #E7E8DF;
+  background-image:
+    linear-gradient(128deg, rgba(255, 255, 255, 0.48) 0%, rgba(190, 196, 186, 0.14) 38%, rgba(255, 255, 255, 0.32) 64%, rgba(158, 168, 155, 0.18) 100%),
+    linear-gradient(38deg, transparent 42%, rgba(120, 134, 122, 0.11) 43%, transparent 45%),
+    linear-gradient(162deg, transparent 62%, rgba(110, 126, 114, 0.09) 63%, transparent 64.5%);
+}
+.theme-emerald_marble .wood-dark {
+  background-color: #7D9182;
+  background-image:
+    linear-gradient(132deg, rgba(220, 232, 222, 0.14) 0%, rgba(84, 108, 92, 0.22) 52%, rgba(62, 84, 70, 0.28) 100%),
+    linear-gradient(44deg, transparent 36%, rgba(235, 242, 235, 0.12) 37%, transparent 38.5%),
+    linear-gradient(158deg, transparent 68%, rgba(45, 62, 50, 0.16) 69%, transparent 70.5%);
+}
+.theme-emerald_marble .wood-frame {
+  background: linear-gradient(145deg, #214030 0%, #11241A 52%, #193225 100%);
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(164, 210, 174, 0.24),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.45);
+}
+
+/* Walnut & Oak Theme */
+.theme-walnut_oak .wood-light {
+  background-color: #E7D0A7;
+  background-image: repeating-linear-gradient(92deg, rgba(166, 122, 68, 0.06) 0px, rgba(166, 122, 68, 0.06) 2px, transparent 2px, transparent 9px), linear-gradient(135deg, rgba(255, 248, 232, 0.28) 0%, rgba(188, 145, 86, 0.12) 100%);
+}
+.theme-walnut_oak .wood-dark {
+  background-color: #7D5131;
+  background-image: repeating-linear-gradient(88deg, rgba(38, 20, 9, 0.14) 0px, rgba(38, 20, 9, 0.14) 2px, transparent 2px, transparent 11px), linear-gradient(135deg, rgba(146, 98, 60, 0.18) 0%, rgba(56, 32, 16, 0.22) 100%);
+}
+.theme-walnut_oak .wood-frame {
+  background: linear-gradient(145deg, #4B301E 0%, #2D1B10 52%, #3D2617 100%);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(212, 168, 79, 0.22), inset 0 -2px 6px rgba(0, 0, 0, 0.5);
+}
+
+/* Mahogany Theme */
+.theme-mahogany .wood-light {
+  background-color: #E2C4A0;
+  background-image: linear-gradient(135deg, rgba(255,255,255,0.2) 0%, rgba(190,130,90,0.1) 100%);
+}
+.theme-mahogany .wood-dark {
+  background-color: #5C2C16;
+  background-image: linear-gradient(135deg, rgba(100,45,20,0.2) 0%, rgba(40,15,5,0.3) 100%);
+}
+.theme-mahogany .wood-frame {
+  background: linear-gradient(145deg, #3B1B0D 0%, #220F07 52%, #2A1309 100%);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(212, 168, 79, 0.22);
+}
+
+/* Obsidian Theme */
+.theme-obsidian .wood-light {
+  background-color: #48484C;
+  background-image: linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(0,0,0,0.05) 100%);
+}
+.theme-obsidian .wood-dark {
+  background-color: #212124;
+  background-image: linear-gradient(135deg, rgba(0,0,0,0.2) 0%, rgba(20,20,22,0.4) 100%);
+}
+.theme-obsidian .wood-frame {
+  background: linear-gradient(145deg, #1C1C1F 0%, #0D0D0E 52%, #141417 100%);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+}
+
+/* Tournament Green Theme */
+.theme-tournament_green .wood-light {
+  background-color: #DDE8D6;
+  background-image: linear-gradient(135deg, rgba(255,255,255,0.3) 0%, rgba(160,190,150,0.1) 100%);
+}
+.theme-tournament_green .wood-dark {
+  background-color: #386641;
+  background-image: linear-gradient(135deg, rgba(80,130,90,0.2) 0%, rgba(30,60,35,0.3) 100%);
+}
+.theme-tournament_green .wood-frame {
+  background: linear-gradient(145deg, #24422B 0%, #132417 52%, #1A301E 100%);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(160, 210, 150, 0.22);
+}
+
+/* Marble Theme */
+.theme-marble .wood-light {
+  background-color: #E8E6E1;
+  background-image: linear-gradient(125deg, rgba(255,255,255,0.45) 0%, rgba(200,198,192,0.18) 100%);
+}
+.theme-marble .wood-dark {
+  background-color: #6B7B8A;
+  background-image: linear-gradient(135deg, rgba(130,148,164,0.22) 0%, rgba(56,66,78,0.28) 100%);
+}
+.theme-marble .wood-frame {
+  background: linear-gradient(145deg, #3A424C 0%, #1D2228 52%, #2B323A 100%);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+/* Midnight Theme */
+.theme-midnight .wood-light {
+  background-color: #9FB1C4;
+  background-image: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, rgba(60,80,105,0.12) 100%);
+}
+.theme-midnight .wood-dark {
+  background-color: #26364A;
+  background-image: linear-gradient(135deg, rgba(40,60,90,0.2) 0%, rgba(12,20,30,0.35) 100%);
+}
+.theme-midnight .wood-frame {
+  background: linear-gradient(145deg, #162130 0%, #0A0F16 52%, #111A26 100%);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(160, 195, 235, 0.18);
+}
+
+/* Custom thin dark scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #141310;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #3A362E;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #524C40;
+}
+
+/* Hide scrollbars cleanly for horizontal move strip on iPad/iPhone/desktop */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Zero-flash synchronous GPU piece glide animation */
+@keyframes pieceGlide {
+  from {
+    transform: translate3d(var(--glide-x, 0px), var(--glide-y, 0px), 0);
+  }
+  to {
+    transform: translate3d(0px, 0px, 0);
+  }
+}
+
+.animate-piece-glide {
+  animation: pieceGlide var(--glide-ms, 160ms) cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+/* Smooth capture fade-out & subtle shrink under the incoming piece */
+@keyframes captureFade {
+  from {
+    opacity: 0.92;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.62);
+  }
+}
+
+.animate-capture-fade {
+  animation: captureFade var(--capture-ms, 170ms) cubic-bezier(0.4, 0, 1, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Subtle tactile landing pulse ring on destination square */
+@keyframes landingPulse {
+  0% {
+    opacity: 0.65;
+    transform: scale(0.68);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.06);
+  }
+}
+
+.animate-landing-pulse {
+  animation: landingPulse var(--pulse-ms, 260ms) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes indicatorIn {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-indicator-in {
+  animation: indicatorIn 120ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Smooth GPU-accelerated transitions & animations */
+@keyframes badgePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(-8deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.14) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-badge-pop {
+  animation: badgePop 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes panelFadeIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-panel-in {
+  animation: panelFadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Adaptive Performance Governor CSS controls */
+[data-anim-quality="reduced"] .animate-landing-pulse,
+[data-anim-quality="reduced"] .animate-badge-pop,
+[data-anim-quality="reduced"] .animate-indicator-in,
+[data-anim-quality="reduced"] .animate-panel-in {
+  animation: none !important;
+}
+
+[data-anim-quality="reduced"] .animate-piece-glide {
+  animation-duration: 95ms !important;
+}
+
+[data-anim-quality="off"] *,
+[data-anim-quality="off"] *::before,
+[data-anim-quality="off"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+[data-reduced-effects="true"].studio-walnut-atmosphere,
+[data-reduced-effects="true"].classic-charcoal-atmosphere,
+[data-reduced-effects="true"].emerald-atmosphere {
+  background-image: none !important;
+}
+
+[data-reduced-effects="true"] .wood-frame,
+[data-reduced-effects="true"] aside,
+[data-reduced-effects="true"] header,
+[data-reduced-effects="true"] .shadow-2xl {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+}
+
+[data-reduced-effects="true"] .animate-landing-pulse,
+[data-reduced-effects="true"] .animate-capture-fade {
+  animation: none !important;
+  display: none !important;
+}
+
+[data-page-hidden="true"] *,
+[data-page-hidden="true"] *::before,
+[data-page-hidden="true"] *::after {
+  animation-play-state: paused !important;
+}
+
+button, a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  transition-property: color, background-color, border-color, opacity, transform, box-shadow;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(212, 168, 79, 0.72);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
