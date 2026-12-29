@@ -28,6 +28,8 @@ export interface EffectivePerformanceBudget {
   effectiveAnimationMs: number;
   animationQuality: AnimationQuality;
   reduceEffects: boolean;
+  /** Optimization modes optimize rendering/engine cost — they NEVER hide analysis arrows. */
+  keepArrowsVisible: true;
   evalCacheLimit: number;
   idleTerminateMs: number;
   avgFrameMs: number;
@@ -189,6 +191,9 @@ export function resolveEffectiveEngineBudget(input: ResolveBudgetInput): Effecti
   let effectiveHashMb = requestedHashMb;
   if (isPowerSaverActive || effectiveWorkload === 'eco' || thermalHot) {
     effectiveHashMb = 16;
+  } else if (capabilities.deviceClass === 'phone') {
+    // Hard mobile memory guard: keep phones snappy & prevent WASM heap bloat even on Max workload
+    effectiveHashMb = Math.min(32, requestedHashMb);
   } else if (capabilities.deviceClass === 'tablet') {
     effectiveHashMb = Math.min(mode === 'performance' ? 64 : 32, requestedHashMb);
   } else if (mode === 'performance' && !thermalWarm) {
@@ -314,6 +319,7 @@ export function resolveEffectiveEngineBudget(input: ResolveBudgetInput): Effecti
     effectiveAnimationMs,
     animationQuality,
     reduceEffects,
+    keepArrowsVisible: true,
     evalCacheLimit,
     idleTerminateMs,
     avgFrameMs: Math.round(avgFrameMs * 10) / 10,

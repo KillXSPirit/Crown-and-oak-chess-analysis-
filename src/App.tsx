@@ -98,6 +98,7 @@ import { StockfishWorkerClient, eloToStockfishConfig, pruneEvalCache } from './u
 import { usePerformanceGovernor } from './utils/performanceGovernor';
 
 const SETTINGS_STORAGE_KEY = 'crown_oak_settings_v7';
+const EMPTY_ENGINE_LINES: EngineLine[] = [];
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -364,11 +365,25 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let rafId: number | null = null;
     const handleResize = () => {
-      setViewport({ width: window.innerWidth, height: window.innerHeight });
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        setViewport((prev) => {
+          // Ignore small height-only changes from mobile browser URL bar show/hide while scrolling
+          if (prev.width === w && Math.abs(prev.height - h) < 72) return prev;
+          return { width: w, height: h };
+        });
+      });
     };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    window.addEventListener('resize', handleResize, { passive: true });
+    return () => {
+      window.removeEventListener('resize', handleResize);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   const isMobile = viewport.width < 768;
@@ -1219,12 +1234,13 @@ export default function App() {
       sideToMove === botColor;
 
     const isPuzzleUnsolved = Boolean(puzzleSession && puzzleSession.status !== 'solved');
+    // Keep single-worker analysis live when viewing Settings (tools) or Openings with arrows on,
+    // so toggling optimization modes never kills or hides arrows on the visible board.
     const isNonBoardTab =
       activeTab === 'profile' ||
       activeTab === 'library' ||
-      activeTab === 'openings' ||
-      activeTab === 'tools' ||
-      activeTab === 'puzzles';
+      activeTab === 'puzzles' ||
+      (!settings.showArrows && (activeTab === 'openings' || activeTab === 'tools'));
     const isCasualHiddenPlay =
       settings.gameMode === 'play_bot' &&
       !settings.showArrows &&
@@ -1241,36 +1257,45 @@ export default function App() {
     ) {
       primary.stop();
       secondaryWorkerRef.current?.stop();
-      setActiveAnalysis((prev) => ({
-        ...prev,
-        color: sideToMove,
-        fen: currentFen,
-        targetDepth: settings.engineDepth,
-        status: isEditorMode || isReviewing || !settings.engineEnabled || shouldPauseForView ? 'idle' : prev.status,
-        isSearching: false,
-        unavailableReason: isEditorMode
-          ? 'Finish board setup to run engine.'
-          : isReviewing
-            ? 'Paused during Game Review…'
-            : isBotTurnNow
-              ? 'Opponent is thinking…'
-              : isPuzzleUnsolved
-                ? 'Paused while solving puzzle.'
-                : isNonBoardTab
-                  ? 'Paused to save battery on this view.'
-                  : !isPageVisible
-                    ? 'Paused in background'
-                    : undefined,
-      }));
-      setOpponentAnalysis((prev) => ({
-        ...prev,
-        color: oppColor,
-        fen: currentFen,
-        targetDepth: settings.engineDepth,
-        status: 'idle',
-        isSearching: false,
-        unavailableReason: isEditorMode ? 'Finish board setup to run engine.' : undefined,
-      }));
+      setActiveAnalysis((prev) => {
+        const sameFen = prev.fen === currentFen;
+        return {
+          ...prev,
+          color: sideToMove,
+          fen: currentFen,
+          // Never keep stale lines from a different FEN (prevents invalid-arrow rejection/flicker)
+          lines: sameFen ? prev.lines : EMPTY_ENGINE_LINES,
+          targetDepth: settings.engineDepth,
+          status: isEditorMode || isReviewing || !settings.engineEnabled || shouldPauseForView ? 'idle' : prev.status,
+          isSearching: false,
+          unavailableReason: isEditorMode
+            ? 'Finish board setup to run engine.'
+            : isReviewing
+              ? 'Paused during Game Review…'
+              : isBotTurnNow
+                ? 'Opponent is thinking…'
+                : isPuzzleUnsolved
+                  ? 'Paused while solving puzzle.'
+                  : isNonBoardTab
+                    ? 'Paused to save battery on this view.'
+                    : !isPageVisible
+                      ? 'Paused in background'
+                      : undefined,
+        };
+      });
+      setOpponentAnalysis((prev) => {
+        const sameFen = prev.fen === currentFen;
+        return {
+          ...prev,
+          color: oppColor,
+          fen: currentFen,
+          lines: sameFen ? prev.lines : EMPTY_ENGINE_LINES,
+          targetDepth: settings.engineDepth,
+          status: 'idle',
+          isSearching: false,
+          unavailableReason: isEditorMode ? 'Finish board setup to run engine.' : undefined,
+        };
+      });
       return;
     }
 
@@ -1489,8 +1514,14 @@ export default function App() {
           lines,
         });
 
-        // Cache live real Stockfish evaluation from depth >= 6 with strict FEN match (enables instant live move classifications!)
-        if (lines.length > 0 && depth >= 6) {
+        // Cache live real Stockfish evaluation at milestone depths to prevent Map-clone churn on mobile
+        const isEvalMilestone =
+          !isSearching ||
+          depth === 6 ||
+          depth === 8 ||
+          depth === 10 ||
+          depth >= 12;
+        if (lines.length > 0 && depth >= 6 && isEvalMilestone) {
           const top = lines[0];
           const second = lines[1];
           setRealEvalsByPly((prev) => {
@@ -3315,7 +3346,7 @@ export default function App() {
                   }
                   engineLines={
                     previewState || (puzzleSession && puzzleSession.status !== 'solved')
-                      ? []
+                      ? EMPTY_ENGINE_LINES
                       : displayedActiveAnalysis.lines
                   }
                   engineLinesFen={displayedActiveAnalysis.fen}
@@ -3378,9 +3409,9 @@ export default function App() {
                             <span className="font-mono-tabular whitespace-nowrap">{mv.san}</span>
                             {mvCls && (
                               <span
-                                className="w-5 h-5 rounded-full inline-flex items-center justify-center shrink-0 border border-[#12100C] ring-1 ring-white/30 ring-inset shadow-sm"
+                                className="w-5 h-5 rounded-full inline-flex items-center justify-center shrink-0 border border-[#12100C]"
                                 style={{
-                                  background: `radial-gradient(circle at 30% 25%, #FFFFFF58 0%, ${CLASSIFICATION_META[mvCls].color} 55%, ${CLASSIFICATION_META[mvCls].color} 100%)`,
+                                  backgroundColor: CLASSIFICATION_META[mvCls].color,
                                 }}
                               >
                                 <ClassificationIcon classification={mvCls} size={14} inverted />

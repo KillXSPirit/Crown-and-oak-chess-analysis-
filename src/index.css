@@ -13,6 +13,7 @@
     background-color: #141310;
     color: #F2EDE4;
     overflow-x: hidden;
+    overscroll-behavior-y: contain;
   }
 }
 
@@ -224,6 +225,7 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
 }
 .no-scrollbar::-webkit-scrollbar {
   display: none;
@@ -358,14 +360,29 @@
 [data-reduced-effects="true"] .wood-frame,
 [data-reduced-effects="true"] aside,
 [data-reduced-effects="true"] header,
-[data-reduced-effects="true"] .shadow-2xl {
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35) !important;
+[data-reduced-effects="true"] .shadow-2xl,
+[data-reduced-effects="true"] .shadow-xl,
+[data-reduced-effects="true"] .shadow-lg,
+[data-reduced-effects="true"] [class*="shadow-["] {
+  box-shadow: none !important;
+}
+
+[data-reduced-effects="true"] * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  will-change: auto !important;
 }
 
 [data-reduced-effects="true"] .animate-landing-pulse,
 [data-reduced-effects="true"] .animate-capture-fade {
   animation: none !important;
   display: none !important;
+}
+
+/* Guarantee analysis & user-drawn arrow SVG layers remain crisp and visible in every optimization mode */
+[data-arrow-layer] {
+  visibility: visible !important;
+  display: block !important;
 }
 
 [data-page-hidden="true"] *,
@@ -376,16 +393,21 @@
 
 button, a {
   -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 button {
-  transition-property: color, background-color, border-color, opacity, transform, box-shadow;
-  transition-duration: 150ms;
+  transition-property: color, background-color, border-color, opacity, transform;
+  transition-duration: 120ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 button:active:not(:disabled) {
   transform: scale(0.97);
+}
+
+[data-anim-quality="off"] button:active:not(:disabled) {
+  transform: none;
 }
 
 button:focus-visible,

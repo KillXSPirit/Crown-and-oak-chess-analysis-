@@ -230,10 +230,11 @@ const BoardSquare = React.memo<BoardSquareProps>(({
       {meta && classification && (
         <div
           key={`${sq}-${classification}`}
-          className="absolute top-0.5 right-0.5 z-35 w-[38%] h-[38%] min-w-[24px] min-h-[24px] max-w-[36px] max-h-[36px] rounded-full flex items-center justify-center pointer-events-none border-2 border-[#12100C] ring-1 ring-white/40 ring-inset animate-badge-pop"
+          className="absolute top-0.5 right-0.5 w-[38%] h-[38%] min-w-[24px] min-h-[24px] max-w-[36px] max-h-[36px] rounded-full flex items-center justify-center pointer-events-none border-2 border-[#12100C] ring-1 ring-white/40 ring-inset animate-badge-pop"
           style={{
-            background: `radial-gradient(circle at 30% 24%, #FFFFFF68 0%, ${meta.color} 52%, ${meta.color} 100%)`,
-            boxShadow: `0 4px 14px rgba(0,0,0,0.75), 0 0 12px ${meta.color}66`,
+            zIndex: 28,
+            backgroundColor: meta.color,
+            boxShadow: '0 2px 6px rgba(0,0,0,0.65)',
           }}
           title={`${meta.label} (${meta.symbol}): ${meta.description}`}
         >
@@ -334,6 +335,71 @@ function squareToGrid(square: string, orientation: 'white' | 'black'): { col: nu
 function squareCenterSvg(square: string, orientation: 'white' | 'black'): { x: number; y: number } {
   const { col, row } = squareToGrid(square, orientation);
   return { x: col * 100 + 50, y: row * 100 + 50 };
+}
+
+export interface ArrowPolygonGeometry {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  headPoints: string;
+}
+
+/**
+ * Pure SVG shaft + triangle arrowhead geometry.
+ * Avoids <defs><marker> URL references which can disappear or flicker on mobile WebKit/iOS Safari
+ * under GPU compositing or reduced-effects modes.
+ */
+export function computeArrowGeometry(
+  sx: number,
+  sy: number,
+  ex: number,
+  ey: number,
+  options: {
+    startOffset?: number;
+    endOffset?: number;
+    headLength?: number;
+    headWidth?: number;
+  } = {}
+): ArrowPolygonGeometry | null {
+  const dx = ex - sx;
+  const dy = ey - sy;
+  const len = Math.hypot(dx, dy);
+  if (len < 1) return null;
+
+  const ux = dx / len;
+  const uy = dy / len;
+  const px = -uy;
+  const py = ux;
+
+  const startOffset = options.startOffset ?? 16;
+  const endOffset = options.endOffset ?? 10;
+  const headLength = Math.min(options.headLength ?? 34, Math.max(16, (len - startOffset - endOffset) * 0.55));
+  const headHalfWidth = (options.headWidth ?? 36) / 2;
+
+  const tipX = ex - ux * endOffset;
+  const tipY = ey - uy * endOffset;
+  const baseX = tipX - ux * headLength;
+  const baseY = tipY - uy * headLength;
+
+  const x1 = sx + ux * startOffset;
+  const y1 = sy + uy * startOffset;
+  // Slightly overlap shaft into arrowhead base so there is never a hairline seam
+  const x2 = baseX + ux * 3;
+  const y2 = baseY + uy * 3;
+
+  const leftX = baseX + px * headHalfWidth;
+  const leftY = baseY + py * headHalfWidth;
+  const rightX = baseX - px * headHalfWidth;
+  const rightY = baseY - py * headHalfWidth;
+
+  return {
+    x1,
+    y1,
+    x2,
+    y2,
+    headPoints: `${tipX.toFixed(1)},${tipY.toFixed(1)} ${leftX.toFixed(1)},${leftY.toFixed(1)} ${rightX.toFixed(1)},${rightY.toFixed(1)}`,
+  };
 }
 
 export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
@@ -873,7 +939,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
           rightDragRef.current = null;
         }}
         className="relative w-full h-full rounded-[4px] overflow-hidden border border-black/30 grid grid-cols-8 grid-rows-8"
-        style={{ transform: 'translateZ(0)', touchAction: isEditorMode ? 'auto' : 'none' }}
+        style={{ touchAction: isEditorMode ? 'auto' : 'none' }}
       >
         {orderedRanks.map((rank, rIdx) =>
           orderedFiles.map((file, cIdx) => {
@@ -935,17 +1001,15 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
           })
         )}
 
-        {/* Uniform #86D638 Candidate Arrows — Zero Flicker, Stable SVG Keying */}
+        {/* Uniform #86D638 Candidate Arrows — Pure inline polygon arrowheads (visible in ALL modes & mobile WebKit) */}
         {arrows.length > 0 && (
           <svg
             viewBox="0 0 800 800"
-            className="absolute inset-0 w-full h-full pointer-events-none z-30"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            style={{ zIndex: 30, overflow: 'visible' }}
+            aria-hidden="true"
+            data-arrow-layer="engine"
           >
-            <defs>
-              <marker id="arrow-head-unified" markerWidth="3.6" markerHeight="3.6" refX="2.2" refY="1.8" orient="auto">
-                <path d="M0,0.25 L3.3,1.8 L0,3.45 Z" fill="#86D638" />
-              </marker>
-            </defs>
             {(() => {
               const sorted = [...arrows].sort((a, b) => b.kind - a.kind);
               const badgePositions: { x: number; y: number }[] = [];
@@ -955,19 +1019,20 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                 const end = squareCenterSvg(arrow.to, orientation);
                 const dx = end.x - start.x;
                 const dy = end.y - start.y;
-                const len = Math.hypot(dx, dy);
-                if (len < 1) return null;
-                const ux = dx / len;
-                const uy = dy / len;
-                const x1 = start.x + ux * 16;
-                const y1 = start.y + uy * 16;
-                const x2 = end.x - ux * 19;
-                const y2 = end.y - uy * 19;
+                const strokeWidth = arrow.kind === 1 ? 15 : arrow.kind === 2 ? 12 : arrow.kind === 3 ? 10 : 8;
+                const headLength = arrow.kind === 1 ? 36 : arrow.kind === 2 ? 32 : arrow.kind === 3 ? 28 : 24;
+                const headWidth = arrow.kind === 1 ? 38 : arrow.kind === 2 ? 33 : arrow.kind === 3 ? 29 : 24;
+                const geom = computeArrowGeometry(start.x, start.y, end.x, end.y, {
+                  startOffset: 16,
+                  endOffset: 10,
+                  headLength,
+                  headWidth,
+                });
+                if (!geom) return null;
 
                 // All engine arrows share the exact #86D638 color of #1 so rank swaps never flicker
                 const strokeColor = '#86D638';
-                const opacity = arrow.kind === 4 ? 0.62 : 0.92;
-                const strokeWidth = arrow.kind === 1 ? 15 : arrow.kind === 2 ? 12 : arrow.kind === 3 ? 10 : 8;
+                const opacity = arrow.kind === 4 ? 0.68 : 0.94;
                 const dash = arrow.kind === 4 ? '16 14' : undefined;
 
                 // Overlap-safe badge placement along arrow shaft
@@ -989,31 +1054,18 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
                 }
 
                 return (
-                  <g key={`eng-arrow-${arrow.kind}`}>
-                    {arrow.kind <= 3 && (
-                      <line
-                        x1={x1}
-                        y1={y1}
-                        x2={x2}
-                        y2={y2}
-                        stroke="#141810"
-                        strokeOpacity={0.32}
-                        strokeWidth={strokeWidth + 5}
-                        strokeLinecap="round"
-                      />
-                    )}
+                  <g key={`eng-arrow-${arrow.kind}`} opacity={opacity}>
                     <line
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
+                      x1={geom.x1}
+                      y1={geom.y1}
+                      x2={geom.x2}
+                      y2={geom.y2}
                       stroke={strokeColor}
-                      strokeOpacity={opacity}
                       strokeWidth={strokeWidth}
                       strokeDasharray={dash}
-                      strokeLinecap="round"
-                      markerEnd="url(#arrow-head-unified)"
+                      strokeLinecap={arrow.kind === 4 ? 'butt' : 'round'}
                     />
+                    <polygon points={geom.headPoints} fill={strokeColor} />
                     {arrow.label && (
                       <g transform={`translate(${bx}, ${by})`}>
                         <circle
@@ -1041,49 +1093,39 @@ export const ChessBoard: React.FC<ChessBoardProps> = React.memo(({
           </svg>
         )}
 
-        {/* User Right-Click Drawn Annotation Arrows */}
+        {/* User Right-Click Drawn Annotation Arrows — Pure inline polygon arrowheads */}
         {userArrows.length > 0 && (
           <svg
             viewBox="0 0 800 800"
-            className="absolute inset-0 w-full h-full pointer-events-none z-32"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            style={{ zIndex: 32, overflow: 'visible' }}
+            aria-hidden="true"
+            data-arrow-layer="user"
           >
-            <defs>
-              {(['gold', 'green', 'red', 'blue'] as AnnotationColor[]).map((c) => (
-                <marker
-                  key={c}
-                  id={`user-arrow-${c}`}
-                  markerWidth="3.6"
-                  markerHeight="3.6"
-                  refX="2.2"
-                  refY="1.8"
-                  orient="auto"
-                >
-                  <path d="M0,0.25 L3.2,1.8 L0,3.35 Z" fill={ANNOTATION_HEX[c].arrow} />
-                </marker>
-              ))}
-            </defs>
             {userArrows.map((ua) => {
               const s = squareCenterSvg(ua.from, orientation);
               const e = squareCenterSvg(ua.to, orientation);
-              const dx = e.x - s.x;
-              const dy = e.y - s.y;
-              const len = Math.hypot(dx, dy);
-              if (len < 1) return null;
-              const ux = dx / len;
-              const uy = dy / len;
+              const geom = computeArrowGeometry(s.x, s.y, e.x, e.y, {
+                startOffset: 16,
+                endOffset: 10,
+                headLength: 34,
+                headWidth: 36,
+              });
+              if (!geom) return null;
+              const fill = ANNOTATION_HEX[ua.color].arrow;
               return (
-                <line
-                  key={`ua-${ua.from}-${ua.to}-${ua.color}`}
-                  x1={s.x + ux * 16}
-                  y1={s.y + uy * 16}
-                  x2={e.x - ux * 19}
-                  y2={e.y - uy * 19}
-                  stroke={ANNOTATION_HEX[ua.color].arrow}
-                  strokeOpacity={0.86}
-                  strokeWidth={13}
-                  strokeLinecap="round"
-                  markerEnd={`url(#user-arrow-${ua.color})`}
-                />
+                <g key={`ua-${ua.from}-${ua.to}-${ua.color}`} opacity={0.88}>
+                  <line
+                    x1={geom.x1}
+                    y1={geom.y1}
+                    x2={geom.x2}
+                    y2={geom.y2}
+                    stroke={fill}
+                    strokeWidth={13}
+                    strokeLinecap="round"
+                  />
+                  <polygon points={geom.headPoints} fill={fill} />
+                </g>
               );
             })}
           </svg>

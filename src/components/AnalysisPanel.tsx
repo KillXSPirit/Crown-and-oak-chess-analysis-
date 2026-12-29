@@ -424,7 +424,9 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
       ? 'Battery Saver'
       : performanceMode === 'performance'
         ? 'Performance'
-        : 'Balanced';
+        : performanceMode === 'automatic'
+          ? 'Automatic'
+          : 'Balanced';
 
   return (
     <div className="flex flex-col gap-3">
@@ -782,23 +784,23 @@ export const AnalysisPanel: React.FC<AnalysisPanelProps> = React.memo(({
           </p>
         )}
 
-        {/* Green Arrow Hierarchy Legend: 1 = Best, 2 = Decent, 3 = Worse */}
+        {/* Unified #86D638 Arrow Hierarchy Legend (matches board arrows across all modes) */}
         {settings.showArrows && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1.5 border-t border-white/6 text-[10px] text-[#B8AFA0]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-4 rounded-full bg-[#7BC436] text-[#0E1408] text-[9px] font-black inline-flex items-center justify-center">1</span>
+              <span className="w-4 h-4 rounded-full bg-[#86D638] text-[#0E1408] text-[9px] font-black inline-flex items-center justify-center">1</span>
               <span className="text-[#F2EDE4]">Best</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-4 rounded-full bg-[#5E9E2A] text-[#0E1408] text-[9px] font-black inline-flex items-center justify-center">2</span>
+              <span className="w-4 h-4 rounded-full bg-[#86D638] text-[#0E1408] text-[9px] font-black inline-flex items-center justify-center">2</span>
               <span>Decent</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-4 h-4 rounded-full bg-[#467822] text-[#F4F7EE] text-[9px] font-black inline-flex items-center justify-center">3</span>
+              <span className="w-4 h-4 rounded-full bg-[#86D638] text-[#0E1408] text-[9px] font-black inline-flex items-center justify-center">3</span>
               <span>Worse</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 border-t-2 border-dashed border-[#6B8E55]" />
+              <span className="w-3 border-t-2 border-dashed border-[#86D638]/75" />
               <span>Reply</span>
             </span>
           </div>
